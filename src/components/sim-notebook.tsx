@@ -124,7 +124,7 @@ export function SimNotebook({
         const cell = part.cells[i];
         // Only the first cell resets; the rest inherit the robot and the
         // variables, which is what makes this a part and not five snippets.
-        const res = await runner.current.run(code[cell.id] ?? cell.code, i > 0);
+        const res = await runner.current.run(code[cell.id] ?? cell.code, { keepState: i > 0 });
         text += res.output;
         last = res;
         if (res.error) {
@@ -134,8 +134,8 @@ export function SimNotebook({
         }
       }
       setOutput(text);
-      // The recording of the WHOLE part is on the last result, because the
-      // worker keeps recording across cells until something resets it.
+      // The recording of the WHOLE part is on the last result, because every
+      // cell after the first adds to the same one.
       if (last) setResult(last);
       if (!failed) {
         const v = await runner.current.check(part.check);
@@ -162,13 +162,16 @@ export function SimNotebook({
     }
   };
 
-  /** Run one cell on its own, keeping whatever is already there. */
+  /** Run one cell on its own, from wherever the robot is, and play just that. */
   const runCell = async (cellId: string) => {
     if (!runner.current) return;
     setBusy(true);
     setRunError(null);
     try {
-      const res = await runner.current.run(code[cellId] ?? "", true);
+      const res = await runner.current.run(code[cellId] ?? "", {
+        keepState: true,
+        newRecording: true,
+      });
       setOutput(res.output);
       setResult(res);
       if (res.error) setRunError(res.error);
@@ -439,7 +442,7 @@ export function SimNotebook({
               {part.realVideo && <video src={part.realVideo} controls playsInline className="mt-3 w-full rounded-xl" />}
             </div>
           )}
-          {info && <RobotViewport geoms={info.geoms} result={result} accent={accent} />}
+          {info && <RobotViewport info={info} result={result} accent={accent} />}
 
           {verdict !== "none" && (
             <div

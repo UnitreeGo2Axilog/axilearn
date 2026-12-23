@@ -253,6 +253,11 @@ Consequences, all good:
   question**;
 - a slow laptop shows a slower animation, never wrong physics.
 
+"Run this part" records all its cells as one film. A cell run on its own gets
+a recording of its own, starting from wherever the robot is (`newRecording`).
+They used to share one, so a few presses of Run filled the 20 s cap and the
+newest movement was never in the recording.
+
 ### 8.3 The pieces
 
 ```
@@ -353,6 +358,15 @@ async state with a `cancelled` flag.
 **Stale-cache and stale-server.** `.next/cache` survives rebuilds and serves
 old content; a test that `curl`s a port can connect to a *previous* run's
 server and validate the wrong build. Kill ports explicitly.
+
+**The camera that filmed the box.** The replay camera was written to follow
+"body 1", taken to be the robot. It had been, until that same morning, when the
+red box was added above it in the model file and the robot became body 2. So
+every replay showed the box and never the robot, while the checks, the printed
+numbers and the progress bar were all correct. The commit that wrote the camera
+even said that every screenshot showed a large pink box — and
+trusted the geometry instead. The worker now finds the trunk by name and
+reports it. *If every screenshot disagrees with you, believe the screenshots.*
 
 **Sign errors are invisible in code.** The first gait fell over every time
 because `knee = STAND_KNEE + LIFT` *straightens* the leg and pushes the foot

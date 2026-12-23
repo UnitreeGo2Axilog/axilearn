@@ -61,6 +61,8 @@ const TARGET = [1.4, 0];
  */
 let frames = [];
 let sinceFrame = 0;
+/** simTime when this recording began, so the page can say how long it is. */
+let recordedFrom = 0;
 
 let targets = new Array(12).fill(0);
 let simTime = 0;
@@ -76,10 +78,16 @@ function resetSim() {
     data.ctrl[i] = targets[i];
   }
   mujoco.mj_forward(model, data);
+  simTime = 0;
+  startRecording();
+}
+
+/** Begin an empty recording from the pose the robot is in right now. */
+function startRecording() {
   frames = [];
   sinceFrame = 0;
-  simTime = 0;
   hitLimit = false;
+  recordedFrom = simTime;
   captureFrame();
 }
 
@@ -322,7 +330,16 @@ async function init(xml) {
   nbody = model.nbody;
 
   resetSim();
-  return { nbody, ngeom: model.ngeom, geoms: describeGeoms() };
+  return {
+    nbody,
+    ngeom: model.ngeom,
+    geoms: describeGeoms(),
+    // By name, never by number: body numbers follow the order of the model
+    // file, and adding the red box above the robot moved it from 1 to 2.
+    trunk: mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY.value, "trunk"),
+    // The robot lying on the floor, for the page to show until something runs.
+    rest: frames[0],
+  };
 }
 
 /** Everything the page needs to build the three.js scene, read from the model. */
@@ -351,7 +368,7 @@ function freshNamespace() {
 }
 
 self.onmessage = async (ev) => {
-  const { id, kind, code, keepState } = ev.data;
+  const { id, kind, code, keepState, newRecording } = ev.data;
   const reply = (msg, transfer) => self.postMessage({ id, ...msg }, transfer || []);
 
   try {
@@ -381,10 +398,16 @@ self.onmessage = async (ev) => {
 
     if (kind === "run") {
       // A cell that starts a part resets the world; later cells in the same
-      // part keep both the robot's pose and the learner's variables.
+      // part keep the robot's pose, the learner's variables and the recording,
+      // so the part plays back as one film. A cell run on its own asks for a
+      // recording of its own. When it shared the old one, every press added to
+      // a film that stops at MAX_FRAMES, and once that was full the robot kept
+      // moving where nobody could see it.
       if (!keepState) {
         resetSim();
         freshNamespace();
+      } else if (newRecording) {
+        startRecording();
       }
 
       let out = "";
@@ -413,6 +436,7 @@ self.onmessage = async (ev) => {
         output: out,
         frames: buf,
         frameCount: frames.length,
+        seconds: simTime - recordedFrom,
         nbody,
         truncated: hitLimit,
         state: {

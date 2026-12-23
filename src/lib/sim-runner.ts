@@ -30,6 +30,10 @@ export interface SimInfo {
   nbody: number;
   ngeom: number;
   geoms: GeomSpec[];
+  /** Which body is the robot's trunk -- the one the camera follows. */
+  trunk: number;
+  /** The robot lying on the floor, as a single frame. Same layout as `frames`. */
+  rest: Float32Array;
 }
 
 export interface SimState {
@@ -54,6 +58,11 @@ export interface RunResult {
   /** Flat [frame][body][x,y,z,qw,qx,qy,qz]. */
   frames: Float32Array;
   frameCount: number;
+  /**
+   * Simulated time this recording covers. Not `state.time`, which counts from
+   * the last reset and so includes cells that are not in the recording.
+   */
+  seconds: number;
   nbody: number;
   /** The recording hit its ceiling -- the learner's loop ran very long. */
   truncated: boolean;
@@ -155,13 +164,19 @@ export class SimRunner {
 
   /**
    * Run one cell.
-   * @param keepState  true for cells after the first in a part, so the robot's
-   *                   pose and the learner's own variables survive.
+   * @param keepState     true for cells after the first in a part, so the
+   *                      robot's pose and the learner's own variables survive.
+   * @param newRecording  true to record this cell on its own, starting from
+   *                      wherever the robot is now. Otherwise it adds to the
+   *                      recording in progress, so a part plays back as one.
    */
-  async run(code: string, keepState = false): Promise<RunResult> {
+  async run(
+    code: string,
+    { keepState = false, newRecording = false } = {},
+  ): Promise<RunResult> {
     await this.warmUp();
     return this.send<RunResult>(
-      { kind: "run", code, keepState },
+      { kind: "run", code, keepState, newRecording },
       SIM_RUN_TIMEOUT_MS,
       "your code took too long -- is there a loop that never ends?",
     );
